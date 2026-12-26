@@ -87,7 +87,39 @@ The plugin resolves credentials in this order:
 
 ---
 
+## Recommended scripts
+
+Add these to your consumer project's `package.json`:
+
+```json
+"scripts": {
+  "cy:generate-base": "cypress run -x GENERATE_BASELINE=TRUE",
+  "cy:no-ai": "cypress run -x VISUAL_EVAL_AI_DISABLED=TRUE"
+}
+```
+
+- `cy:generate-base` — run this first to create initial baseline images, and run it again after intentional UI changes. This overwrites baselines without comparing them. To update only some, run `npm run cy:generate-base -- --spec "path/to/spec.cy.js"`, and review the image diff before committing.
+- `cy:no-ai` — run with pixel diff only, AI fallback disabled. Useful for fast local checks or when you want deterministic results only.
+
+---
+
 ## Usage
+
+### First run
+
+Before normal visual assertions can pass, you need baseline images to compare against.
+
+Run your visual tests once in baseline-generation mode to create the initial images:
+
+```bash
+npm run cy:generate-base
+```
+
+Commit the generated baseline images (usually `cypress/baseline/`) if you want the same reference set in CI and across your team. Font rendering can differ between operating systems (for example, macOS and Linux CI), so generate baselines in the same environment you compare in, especially when using `cy:no-ai`.
+
+### Example
+
+Once baselines exist, `cy.visualTest(...)` compares the current screenshot to the stored baseline:
 
 ```js
 it('renders the checkout page correctly', () => {
@@ -164,24 +196,6 @@ cy.visualTest('checkout-page', {
 `overwrite` is always forced to `true` so repeated runs keep writing to deterministic screenshot paths.
 
 Plugin setup can also define global defaults for `pixelDiffThreshold` and any supported `pixelmatch` options. Per-test command options override those defaults for that run.
-
----
-
-## Recommended scripts
-
-Add these to your consumer project's `package.json`:
-
-```json
-"scripts": {
-  "cy": "cypress run",
-  "cy:open": "cypress open",
-  "cy:generate-base": "cypress run -x GENERATE_BASELINE=TRUE",
-  "cy:no-ai": "cypress run -x VISUAL_EVAL_AI_DISABLED=TRUE"
-}
-```
-
-- `cy:generate-base` — run once after intentional UI changes to update baseline images
-- `cy:no-ai` — run with pixel diff only, AI fallback disabled. Useful for fast local checks or when you want deterministic results only.
 
 ---
 
