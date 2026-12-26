@@ -42,11 +42,13 @@ export class ClaudeProvider implements VisualEvalProvider {
 
     const response = await client.messages.create({
       model: this.model,
-      max_tokens: 256,
+      max_tokens: 16000, // covers thinking as well as the answer
       system: this.systemPrompt,
       messages: [{ role: 'user', content: images }],
     })
 
-    return parseResponse(response.content[0].text)
+    // Models that think by default return thinking blocks before the text block
+    const textBlock = response.content.find((block: any) => block.type === 'text')
+    return parseResponse(textBlock?.text ?? '')
   }
 }
