@@ -1,15 +1,7 @@
 import fs from 'fs'
 import path from 'path'
 
-export function moveScreenshot(
-  name: string,
-  spec: string,
-  from: string,
-  to: string,
-  namePrefix?: string
-): string {
-  const srcName = namePrefix ? `${namePrefix}${name}` : name
-  const src = path.join(from, spec, `${srcName}.png`)
+export function moveScreenshot(src: string, name: string, to: string): string {
   const dest = path.join(to, `${name}.png`)
 
   fs.mkdirSync(path.dirname(dest), { recursive: true })

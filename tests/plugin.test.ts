@@ -67,7 +67,7 @@ describe('visualEvalPlugin', () => {
     await expect(
       tasks.visualEvalCompareScreenshots({
         name: 'missing-baseline',
-        spec: 'spec.cy.ts',
+        screenshotPath: '/tmp/shot.png',
         aiEnabled: true,
       })
     ).rejects.toThrow('missing baseline image')
@@ -85,7 +85,7 @@ describe('visualEvalPlugin', () => {
     await expect(
       tasks.visualEvalCompareScreenshots({
         name: 'missing-eval',
-        spec: 'spec.cy.ts',
+        screenshotPath: '/tmp/shot.png',
         aiEnabled: true,
       })
     ).rejects.toThrow('missing eval image')
@@ -105,7 +105,7 @@ describe('visualEvalPlugin', () => {
     const { tasks } = await setupPlugin()
     const result = await tasks.visualEvalCompareScreenshots({
       name: 'login',
-      spec: 'auth/spec.cy.ts',
+      screenshotPath: '/tmp/shot.png',
       aiEnabled: false,
       options: { pixelDiffThreshold: 3, threshold: 0.2, includeAA: true },
     })
@@ -115,7 +115,7 @@ describe('visualEvalPlugin', () => {
       reason: 'Diff of 42 pixels exceeds threshold of 3, AI fallback disabled',
     })
     expect(compare).not.toHaveBeenCalled()
-    expect(imgDiff).toHaveBeenCalledWith('login', path.join('cypress', 'baseline'), path.join('/tmp/cypress/screenshots', 'visualEval'), {
+    expect(imgDiff).toHaveBeenCalledWith('login', path.resolve('cypress', 'baseline'), path.join('/tmp/cypress/screenshots', 'visualEval'), {
       threshold: 0.2,
       includeAA: true,
       alpha: undefined,
@@ -139,7 +139,7 @@ describe('visualEvalPlugin', () => {
     const { tasks } = await setupPlugin()
     const result = await tasks.visualEvalCompareScreenshots({
       name: 'no-provider',
-      spec: 'auth/spec.cy.ts',
+      screenshotPath: '/tmp/shot.png',
       aiEnabled: true,
       options: { pixelDiffThreshold: 3 },
     })
@@ -164,7 +164,7 @@ describe('visualEvalPlugin', () => {
     const { tasks } = await setupPlugin({ provider: 'openai' })
     const result = await tasks.visualEvalCompareScreenshots({
       name: 'home',
-      spec: 'home.cy.ts',
+      screenshotPath: '/tmp/shot.png',
       aiEnabled: true,
       options: { pixelDiffThreshold: 0 },
     })
@@ -187,7 +187,7 @@ describe('visualEvalPlugin', () => {
     const { tasks } = await setupPlugin({ provider: 'openai' })
     const result = await tasks.visualEvalCompareScreenshots({
       name: 'settings',
-      spec: 'settings.cy.ts',
+      screenshotPath: '/tmp/shot.png',
       aiEnabled: true,
       options: { pixelDiffThreshold: 5 },
     })
@@ -213,7 +213,7 @@ describe('visualEvalPlugin', () => {
     const { tasks } = await setupPlugin({ provider: 'openai' })
     const result = await tasks.visualEvalCompareScreenshots({
       name: 'settings-equal',
-      spec: 'settings.cy.ts',
+      screenshotPath: '/tmp/shot.png',
       aiEnabled: true,
       options: { pixelDiffThreshold: 5 },
     })
@@ -239,31 +239,43 @@ describe('visualEvalPlugin', () => {
 
     tasks.visualEvalGenerateBase({
       name: 'default-paths',
-      spec: 'folder/spec.cy.ts',
+      screenshotPath: '/tmp/shot.png',
     })
 
     await tasks.visualEvalCompareScreenshots({
       name: 'default-paths',
-      spec: 'folder/spec.cy.ts',
+      screenshotPath: '/tmp/shot.png',
       aiEnabled: false,
       options: { pixelDiffThreshold: 0 },
     })
 
     expect(moveScreenshot).toHaveBeenNthCalledWith(
       1,
+      '/tmp/shot.png',
       'default-paths',
-      'folder/spec.cy.ts',
-      '/tmp/cypress/screenshots',
-      path.join('cypress', 'baseline')
+      path.resolve('cypress', 'baseline')
     )
     expect(moveScreenshot).toHaveBeenNthCalledWith(
       2,
+      '/tmp/shot.png',
       'default-paths',
-      'folder/spec.cy.ts',
-      '/tmp/cypress/screenshots',
-      path.join('/tmp/cypress/screenshots', 'visualEval'),
-      've-'
+      path.join('/tmp/cypress/screenshots', 'visualEval')
     )
+  })
+
+  it.each([
+    { label: 'resolves relative', baselineDir: 'visual/base', screenshotsDir: 'visual/eval', expectedBase: '/project/visual/base', expectedEval: '/project/visual/eval' },
+    { label: 'keeps absolute', baselineDir: '/shared/base', screenshotsDir: '/shared/eval', expectedBase: '/shared/base', expectedEval: '/shared/eval' },
+  ])('$label asset folders against projectRoot', async ({ baselineDir, screenshotsDir, expectedBase, expectedEval }) => {
+    imgDiff.mockReturnValue({ pixelCount: 0, baselineBase64: '', evalBase64: '', diffBase64: '' })
+    const { tasks } = await setupPlugin({ baselineDir, screenshotsDir }, { projectRoot: '/project' })
+
+    tasks.visualEvalGenerateBase({ name: 'home', screenshotPath: '/tmp/shot.png' })
+    await tasks.visualEvalCompareScreenshots({ name: 'home', screenshotPath: '/tmp/shot.png', aiEnabled: false })
+
+    expect(moveScreenshot).toHaveBeenNthCalledWith(1, '/tmp/shot.png', 'home', expectedBase)
+    expect(moveScreenshot).toHaveBeenNthCalledWith(2, '/tmp/shot.png', 'home', expectedEval)
+    expect(imgDiff).toHaveBeenCalledWith('home', expectedBase, expectedEval, expect.any(Object))
   })
 
   it('passes config.env AI_VISUAL_API_KEY into provider creation when options.apiKey is missing', async () => {
@@ -283,7 +295,7 @@ describe('visualEvalPlugin', () => {
 
     await tasks.visualEvalCompareScreenshots({
       name: 'env-key',
-      spec: 'env.cy.ts',
+      screenshotPath: '/tmp/shot.png',
       aiEnabled: true,
     })
 
@@ -312,7 +324,7 @@ describe('visualEvalPlugin', () => {
 
     await tasks.visualEvalCompareScreenshots({
       name: 'no-env',
-      spec: 'env.cy.ts',
+      screenshotPath: '/tmp/shot.png',
       aiEnabled: true,
     })
 
@@ -343,7 +355,7 @@ describe('visualEvalPlugin', () => {
     const enabled = await setupPlugin({ provider: 'openai', debug: true })
     await enabled.tasks.visualEvalCompareScreenshots({
       name: 'debug-on',
-      spec: 'debug.cy.ts',
+      screenshotPath: '/tmp/shot.png',
       aiEnabled: true,
       options: { pixelDiffThreshold: 0 },
     })
@@ -356,7 +368,7 @@ describe('visualEvalPlugin', () => {
     const disabled = await setupPlugin({ provider: 'openai', debug: false })
     await disabled.tasks.visualEvalCompareScreenshots({
       name: 'debug-off',
-      spec: 'debug.cy.ts',
+      screenshotPath: '/tmp/shot.png',
       aiEnabled: true,
       options: { pixelDiffThreshold: 0 },
     })
@@ -381,7 +393,7 @@ describe('visualEvalPlugin', () => {
     await expect(
       tasks.visualEvalCompareScreenshots({
         name: 'dashboard',
-        spec: 'dashboard.cy.ts',
+        screenshotPath: '/tmp/shot.png',
         aiEnabled: true,
         options: { pixelDiffThreshold: 0 },
       })
@@ -413,14 +425,14 @@ describe('visualEvalPlugin', () => {
 
     await tasks.visualEvalCompareScreenshots({
       name: 'first-compare',
-      spec: 'reused-provider.cy.ts',
+      screenshotPath: '/tmp/shot.png',
       aiEnabled: true,
       options: { pixelDiffThreshold: 0 },
     })
 
     await tasks.visualEvalCompareScreenshots({
       name: 'second-compare',
-      spec: 'reused-provider.cy.ts',
+      screenshotPath: '/tmp/shot.png',
       aiEnabled: true,
       options: { pixelDiffThreshold: 0 },
     })
@@ -443,7 +455,7 @@ describe('visualEvalPlugin', () => {
     const { tasks } = await setupPlugin({ provider: 'openai', pixelDiffThreshold: 3 })
     const result = await tasks.visualEvalCompareScreenshots({
       name: 'plugin-threshold',
-      spec: 'threshold.cy.ts',
+      screenshotPath: '/tmp/shot.png',
       aiEnabled: true,
     })
 
@@ -474,13 +486,13 @@ describe('visualEvalPlugin', () => {
 
     await tasks.visualEvalCompareScreenshots({
       name: 'plugin-pixelmatch',
-      spec: 'pixelmatch.cy.ts',
+      screenshotPath: '/tmp/shot.png',
       aiEnabled: true,
     })
 
     expect(imgDiff).toHaveBeenCalledWith(
       'plugin-pixelmatch',
-      path.join('cypress', 'baseline'),
+      path.resolve('cypress', 'baseline'),
       path.join('/tmp/cypress/screenshots', 'visualEval'),
       {
         threshold: 0.3,
@@ -514,7 +526,7 @@ describe('visualEvalPlugin', () => {
 
     await tasks.visualEvalCompareScreenshots({
       name: 'override-pixelmatch',
-      spec: 'pixelmatch.cy.ts',
+      screenshotPath: '/tmp/shot.png',
       aiEnabled: true,
       options: {
         threshold: 0.05,
@@ -524,7 +536,7 @@ describe('visualEvalPlugin', () => {
 
     expect(imgDiff).toHaveBeenCalledWith(
       'override-pixelmatch',
-      path.join('cypress', 'baseline'),
+      path.resolve('cypress', 'baseline'),
       path.join('/tmp/cypress/screenshots', 'visualEval'),
       {
         threshold: 0.05,
@@ -556,7 +568,7 @@ describe('visualEvalPlugin', () => {
 
     await tasks.visualEvalCompareScreenshots({
       name: 'custom-prompt',
-      spec: 'prompt.cy.ts',
+      screenshotPath: '/tmp/shot.png',
       aiEnabled: true,
       options: {},
     })
@@ -590,7 +602,7 @@ describe('visualEvalPlugin', () => {
 
     await tasks.visualEvalCompareScreenshots({
       name: 'relative-prompt',
-      spec: 'prompt.cy.ts',
+      screenshotPath: '/tmp/shot.png',
       aiEnabled: true,
       options: {},
     })

@@ -45,7 +45,7 @@ export function imgDiff(
     diffMask: pixelmatchOptions.diffMask,
   })
 
-  const diffPath = path.join(screenshotsEvalFolder, `${path.parse(name).name}_diff.png`)
+  const diffPath = path.join(screenshotsEvalFolder, `${name}_diff.png`)
   fs.writeFileSync(diffPath, PNG.sync.write(diff))
   const diffBase64 = toBase64(diffPath)
   return { pixelCount, baselineBase64: toBase64(imgBasePath), evalBase64: toBase64(imgEvalPath), diffBase64 }
