@@ -45,6 +45,7 @@ export default defineConfig({
     setupNodeEvents(on, config) {
       visualEvalPlugin(on, config, {
         provider: 'claude',          // 'claude' | 'openai' | 'gemini'
+        model: 'your-model-id',      // required for built-in providers, see Providers
         baselineDir: 'cypress/baseline', // optional, this is the default
         promptPath: 'cypress/prompts/visual-eval.md', // optional custom prompt file
       })
@@ -201,11 +202,11 @@ Plugin setup can also define global defaults for `pixelDiffThreshold` and any su
 
 ## Providers
 
-| Provider | Default model | Env variable |
-|----------|--------------|--------------|
-| `claude` | claude-sonnet-4-6 | `AI_VISUAL_API_KEY` or `ANTHROPIC_API_KEY` |
-| `openai` | gpt-4o | `AI_VISUAL_API_KEY` or `OPENAI_API_KEY` |
-| `gemini` | gemini-2.0-flash | `AI_VISUAL_API_KEY` or `GEMINI_API_KEY` |
+| Provider | Available models | Env variable |
+|----------|------------------|--------------|
+| `claude` | [Claude models](https://platform.claude.com/docs/en/models/overview) | `AI_VISUAL_API_KEY` or `ANTHROPIC_API_KEY` |
+| `openai` | [OpenAI models](https://developers.openai.com/api/docs/models) | `AI_VISUAL_API_KEY` or `OPENAI_API_KEY` |
+| `gemini` | [Gemini models](https://ai.google.dev/gemini-api/docs/models) | `AI_VISUAL_API_KEY` or `GEMINI_API_KEY` |
 
 Each provider SDK is an optional peer dependency — install only what you need:
 
@@ -215,12 +216,12 @@ npm install -D openai                 # openai
 npm install -D @google/genai          # gemini
 ```
 
-You can override the model in plugin setup:
+Built-in providers have no default model. Set `model` in plugin setup to a model that accepts image input:
 
 ```js
 visualEvalPlugin(on, config, {
   provider: 'claude',
-  model: 'claude-opus-4-20250514',
+  model: 'your-model-id',
 })
 ```
 
@@ -237,6 +238,7 @@ export default defineConfig({
     setupNodeEvents(on, config) {
       visualEvalPlugin(on, config, {
         provider: 'openai',
+        model: 'your-model-id',
         promptPath: 'cypress/prompts/checkout-review.md',
       })
     }
@@ -284,7 +286,7 @@ Recommended prompt authoring tips:
 
 ### Custom provider
 
-Pass your own class instance instead of a provider name:
+Pass your own class instance instead of a provider name (`model` is not needed):
 
 ```js
 import { visualEvalPlugin } from 'cypress-visual-eval'

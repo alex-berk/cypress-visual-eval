@@ -6,10 +6,10 @@ export class GeminiProvider implements VisualEvalProvider {
   private model: string
   private systemPrompt: string
 
-  constructor(apiKey: string, systemPrompt?: string, model?: string) {
+  constructor(apiKey: string, systemPrompt: string | undefined, model: string) {
     this.apiKey = apiKey
     this.systemPrompt = systemPrompt ?? SYSTEM_PROMPT
-    this.model = model ?? 'gemini-2.0-flash'
+    this.model = model
   }
 
   async compare(

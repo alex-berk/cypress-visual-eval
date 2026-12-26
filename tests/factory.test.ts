@@ -4,18 +4,18 @@ import type { VisualEvalProvider } from '../src/providers/types'
 import { SYSTEM_PROMPT } from '../src/providers/prompt'
 
 const providerCases = [
-  { provider: 'claude', envVar: 'ANTHROPIC_API_KEY', defaultModel: 'claude-sonnet-4-6' },
-  { provider: 'openai', envVar: 'OPENAI_API_KEY', defaultModel: 'gpt-4o' },
-  { provider: 'gemini', envVar: 'GEMINI_API_KEY', defaultModel: 'gemini-2.0-flash' },
+  { provider: 'claude', envVar: 'ANTHROPIC_API_KEY' },
+  { provider: 'openai', envVar: 'OPENAI_API_KEY' },
+  { provider: 'gemini', envVar: 'GEMINI_API_KEY' },
 ] as const
 
 vi.mock('../src/providers/claude', () => ({
   ClaudeProvider: class ClaudeProvider {
     model: string
     systemPrompt: string
-    constructor(public apiKey: string, systemPrompt?: string, model?: string) {
+    constructor(public apiKey: string, systemPrompt: string | undefined, model: string) {
       this.systemPrompt = systemPrompt ?? SYSTEM_PROMPT
-      this.model = model ?? 'claude-sonnet-4-6'
+      this.model = model
     }
     async compare() { return { pass: true, reason: 'mock' } }
   }
@@ -24,9 +24,9 @@ vi.mock('../src/providers/openai', () => ({
   OpenAIProvider: class OpenAIProvider {
     model: string
     systemPrompt: string
-    constructor(public apiKey: string, systemPrompt?: string, model?: string) {
+    constructor(public apiKey: string, systemPrompt: string | undefined, model: string) {
       this.systemPrompt = systemPrompt ?? SYSTEM_PROMPT
-      this.model = model ?? 'gpt-4o'
+      this.model = model
     }
     async compare() { return { pass: true, reason: 'mock' } }
   }
@@ -35,9 +35,9 @@ vi.mock('../src/providers/gemini', () => ({
   GeminiProvider: class GeminiProvider {
     model: string
     systemPrompt: string
-    constructor(public apiKey: string, systemPrompt?: string, model?: string) {
+    constructor(public apiKey: string, systemPrompt: string | undefined, model: string) {
       this.systemPrompt = systemPrompt ?? SYSTEM_PROMPT
-      this.model = model ?? 'gemini-2.0-flash'
+      this.model = model
     }
     async compare() { return { pass: true, reason: 'mock' } }
   }
@@ -85,18 +85,18 @@ describe('createProvider', () => {
 
   it('resolves API key from config.apiKey first', async () => {
     vi.stubEnv('AI_VISUAL_API_KEY', 'env-key')
-    const provider = await createProvider({ provider: 'claude', apiKey: 'config-key' })
+    const provider = await createProvider({ provider: 'claude', apiKey: 'config-key', model: 'test-model' })
     expect(provider).toBeDefined()
   })
 
   it('resolves API key from AI_VISUAL_API_KEY env var', async () => {
     vi.stubEnv('AI_VISUAL_API_KEY', 'env-key')
-    const provider = await createProvider({ provider: 'claude' })
+    const provider = await createProvider({ provider: 'claude', model: 'test-model' })
     expect(provider).toBeDefined()
   })
 
   it.each(providerCases)('creates a $provider provider instance', async ({ provider }) => {
-    const instance = await createProvider({ provider, apiKey: 'key' })
+    const instance = await createProvider({ provider, apiKey: 'key', model: 'test-model' })
 
     expect(instance).toMatchObject({ apiKey: 'key' })
     expect(instance).toHaveProperty('compare')
@@ -104,25 +104,25 @@ describe('createProvider', () => {
 
   it.each(providerCases)('resolves API key from $envVar for $provider', async ({ provider, envVar }) => {
     vi.stubEnv(envVar, `${provider}-key`)
-    const instance = await createProvider({ provider })
+    const instance = await createProvider({ provider, model: 'test-model' })
 
     expect(instance).toMatchObject({ apiKey: `${provider}-key` })
     expect(instance).toHaveProperty('compare')
   })
 
-  it.each(providerCases)('uses the default model for $provider', async ({ provider, defaultModel }) => {
-    const instance = await createProvider({ provider, apiKey: 'key' })
-
-    expect((instance as any).model).toBe(defaultModel)
+  it.each(providerCases)('throws when no model is set for $provider', async ({ provider }) => {
+    await expect(
+      createProvider({ provider, apiKey: 'key' })
+    ).rejects.toThrow(`No model set for provider "${provider}"`)
   })
 
   it('passes model through to the provider', async () => {
-    const provider = await createProvider({ provider: 'claude', apiKey: 'key', model: 'claude-opus-4-6' })
-    expect((provider as any).model).toBe('claude-opus-4-6')
+    const provider = await createProvider({ provider: 'claude', apiKey: 'key', model: 'test-model' })
+    expect((provider as any).model).toBe('test-model')
   })
 
   it('passes systemPrompt through to the provider', async () => {
-    const provider = await createProvider({ provider: 'openai', apiKey: 'key', systemPrompt: 'Custom system prompt' })
+    const provider = await createProvider({ provider: 'openai', apiKey: 'key', model: 'test-model', systemPrompt: 'Custom system prompt' })
     expect((provider as any).systemPrompt).toBe('Custom system prompt')
   })
 })
