@@ -20,19 +20,30 @@ export async function createProvider(config: ProviderConfig): Promise<VisualEval
   switch (config.provider) {
     case 'claude': {
       const { ClaudeProvider } = await import('./claude')
-      return new ClaudeProvider(apiKey, config.systemPrompt, config.model)
+      return new ClaudeProvider(apiKey, config.systemPrompt, resolveModel(config))
     }
     case 'openai': {
       const { OpenAIProvider } = await import('./openai')
-      return new OpenAIProvider(apiKey, config.systemPrompt, config.model)
+      return new OpenAIProvider(apiKey, config.systemPrompt, resolveModel(config))
     }
     case 'gemini': {
       const { GeminiProvider } = await import('./gemini')
-      return new GeminiProvider(apiKey, config.systemPrompt, config.model)
+      return new GeminiProvider(apiKey, config.systemPrompt, resolveModel(config))
     }
     default:
       throw new Error(`[cypress-visual-eval] Unknown provider "${config.provider}". Valid options: claude, openai, gemini`)
   }
+}
+
+function resolveModel(config: ProviderConfig): string {
+  if (!config.model) {
+    throw new Error(
+      `[cypress-visual-eval] No model set for provider "${config.provider}". ` +
+      `Pass a vision-capable model ID as "model" in visualEvalPlugin(...).`
+    )
+  }
+
+  return config.model
 }
 
 function resolveApiKey(config: ProviderConfig): string {

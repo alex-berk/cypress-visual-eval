@@ -3,7 +3,7 @@ declare module '@anthropic-ai/sdk' {
     constructor(options: { apiKey: string })
     messages: {
       create(options: unknown): Promise<{
-        content: Array<{ text: string }>
+        content: Array<{ type: string; text?: string }>
       }>
     }
   }
