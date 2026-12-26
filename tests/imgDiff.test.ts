@@ -61,6 +61,19 @@ describe('imgDiff', () => {
     expect(fs.existsSync(path.join(evalDir, 'out_diff.png'))).toBe(true)
   })
 
+  it('keeps separate diff images for nested names that share a basename', () => {
+    for (const name of ['auth/login', 'settings/login']) {
+      for (const dir of [baseDir, evalDir]) {
+        fs.mkdirSync(path.join(dir, path.dirname(name)), { recursive: true })
+        fs.writeFileSync(path.join(dir, `${name}.png`), createPng(4, 4, 0, 0, 0))
+      }
+      imgDiff(name, baseDir, evalDir)
+    }
+
+    expect(fs.existsSync(path.join(evalDir, 'auth', 'login_diff.png'))).toBe(true)
+    expect(fs.existsSync(path.join(evalDir, 'settings', 'login_diff.png'))).toBe(true)
+  })
+
   it('returns base64 strings for all three images', () => {
     const img = createPng(4, 4, 100, 100, 100)
     fs.writeFileSync(path.join(baseDir, 'b64.png'), img)

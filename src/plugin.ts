@@ -11,12 +11,12 @@ import type { VisualDiffOptions, VisualEvalPluginOptions } from './types'
 
 type VisualEvalNodeGenerateBaseTaskPayload = {
   name: string
-  spec: string
+  screenshotPath: string
 }
 
 type VisualEvalNodeCompareTaskPayload = {
   name: string
-  spec: string
+  screenshotPath: string
   aiEnabled: boolean
   options?: VisualDiffOptions
 }
@@ -29,6 +29,8 @@ export function visualEvalPlugin(
   const cypressScreenshotsFolder = config.screenshotsFolder as string
   const projectRoot = config.projectRoot || process.cwd()
   const resolvedPluginDefaults = resolvePluginDefaults(options, config, projectRoot)
+  const screenshotsBaseFolder = path.resolve(projectRoot, options.baselineDir ?? path.join('cypress', 'baseline'))
+  const screenshotsEvalFolder = path.resolve(projectRoot, options.screenshotsDir ?? path.join(cypressScreenshotsFolder, 'visualEval'))
   let providerPromise: Promise<VisualEvalProvider | null> | undefined
 
   function getProvider(): Promise<VisualEvalProvider | null> {
@@ -43,18 +45,15 @@ export function visualEvalPlugin(
   }
 
   on('task', {
-    visualEvalGenerateBase({ name, spec }: VisualEvalNodeGenerateBaseTaskPayload): string {
-      const screenshotsBaseFolder = resolvedPluginDefaults.baselineDir ?? path.join('cypress', 'baseline')
-      return moveScreenshot(name, spec, cypressScreenshotsFolder, screenshotsBaseFolder)
+    visualEvalGenerateBase({ name, screenshotPath }: VisualEvalNodeGenerateBaseTaskPayload): string {
+      return moveScreenshot(screenshotPath, name, screenshotsBaseFolder)
     },
-    async visualEvalCompareScreenshots({ name, spec, aiEnabled, options: diffOptions }: VisualEvalNodeCompareTaskPayload): Promise<CompareResult> {
-      const screenshotsBaseFolder = resolvedPluginDefaults.baselineDir ?? path.join('cypress', 'baseline')
-      const screenshotsEvalFolder = resolvedPluginDefaults.screenshotsDir ?? path.join(cypressScreenshotsFolder, 'visualEval')
+    async visualEvalCompareScreenshots({ name, screenshotPath, aiEnabled, options: diffOptions }: VisualEvalNodeCompareTaskPayload): Promise<CompareResult> {
       const resolvedDiffOptions = mergeVisualDiffOptions(resolvedPluginDefaults, diffOptions)
       const pixelDiffThreshold = resolvedDiffOptions.pixelDiffThreshold ?? 0
       const pixelmatchOptions = toPixelmatchOptions(resolvedDiffOptions)
 
-      moveScreenshot(name, spec, cypressScreenshotsFolder, screenshotsEvalFolder, 've-')
+      moveScreenshot(screenshotPath, name, screenshotsEvalFolder)
       const { pixelCount, baselineBase64, evalBase64, diffBase64 } =
         imgDiff(name, screenshotsBaseFolder, screenshotsEvalFolder, pixelmatchOptions)
       if (resolvedPluginDefaults.debug) {

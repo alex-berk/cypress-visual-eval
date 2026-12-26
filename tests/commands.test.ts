@@ -30,18 +30,23 @@ describe('visualTest command', () => {
   })
 
   async function loadCommand({
-    specName = 'spec.cy.ts',
+    screenshotPath = '/screenshots/spec.cy.ts/shot.png',
+    globalOnAfterScreenshot,
     generateBaseline = 'FALSE',
     aiDisabled = 'FALSE',
     taskResult = { pass: true, reason: 'ok' },
   }: {
-    specName?: string
+    screenshotPath?: string
+    globalOnAfterScreenshot?: (...args: unknown[]) => void
     generateBaseline?: string
     aiDisabled?: string
     taskResult?: { pass: boolean; reason: string }
   } = {}) {
     let visualTest: ((name: string, options?: Record<string, unknown>) => void) | undefined
-    const screenshot = vi.fn()
+    const screenshot = vi.fn((_name: string, options: any) => {
+      options.onAfterScreenshot('element', { path: screenshotPath })
+    })
+    const then = vi.fn((cb: () => void) => cb())
     const task = vi.fn(() => ({
       then(cb: (value: { pass: boolean; reason: string }) => void) {
         cb(taskResult)
@@ -49,7 +54,7 @@ describe('visualTest command', () => {
     }))
 
     const cypressStub = {
-      spec: { name: specName },
+      Screenshot: { getConfig: () => ({ onAfterScreenshot: globalOnAfterScreenshot }) },
       expose: vi.fn((key: string) => {
         if (key === 'GENERATE_BASELINE') return generateBaseline
         if (key === 'VISUAL_EVAL_AI_DISABLED') return aiDisabled
@@ -65,7 +70,7 @@ describe('visualTest command', () => {
     }
 
     globalThis.Cypress = cypressStub as any
-    ;(globalThis as any).cy = { screenshot, task }
+    ;(globalThis as any).cy = { screenshot, task, then }
     ;(globalThis as any).expect = (value: boolean, _message?: string) => ({
       to: {
         be: {
@@ -85,7 +90,7 @@ describe('visualTest command', () => {
 
   it('uses the nested screenshot name for compare-mode screenshots', async () => {
     const { visualTest, screenshot, task } = await loadCommand({
-      specName: 'nested/spec.cy.ts',
+      screenshotPath: '/screenshots/nested/spec.cy.ts/ve-auth/login/form.png',
     })
 
     visualTest('auth/login/form', {
@@ -99,10 +104,11 @@ describe('visualTest command', () => {
     expect(screenshot).toHaveBeenCalledWith('ve-auth/login/form', {
       capture: 'viewport',
       overwrite: true,
+      onAfterScreenshot: expect.any(Function),
     })
     expect(task).toHaveBeenCalledWith('visualEvalCompareScreenshots', {
       name: 'auth/login/form',
-      spec: 'nested/spec.cy.ts',
+      screenshotPath: '/screenshots/nested/spec.cy.ts/ve-auth/login/form.png',
       aiEnabled: true,
       options: {
         pixelDiffThreshold: 7,
@@ -121,10 +127,10 @@ describe('visualTest command', () => {
     visualTest('dashboard/summary')
 
     expect(cypressStub.expose).toHaveBeenCalledWith('VISUAL_EVAL_AI_DISABLED')
-    expect(screenshot).toHaveBeenCalledWith('ve-dashboard/summary', { overwrite: true })
+    expect(screenshot).toHaveBeenCalledWith('ve-dashboard/summary', { overwrite: true, onAfterScreenshot: expect.any(Function) })
     expect(task).toHaveBeenCalledWith('visualEvalCompareScreenshots', {
       name: 'dashboard/summary',
-      spec: 'spec.cy.ts',
+      screenshotPath: '/screenshots/spec.cy.ts/shot.png',
       aiEnabled: false,
       options: {},
     })
@@ -141,10 +147,11 @@ describe('visualTest command', () => {
     expect(screenshot).toHaveBeenCalledWith('landing-page', {
       capture: 'runner',
       overwrite: true,
+      onAfterScreenshot: expect.any(Function),
     })
     expect(task).toHaveBeenCalledWith('visualEvalGenerateBase', {
       name: 'landing-page',
-      spec: 'spec.cy.ts',
+      screenshotPath: '/screenshots/spec.cy.ts/shot.png',
     })
   })
 
@@ -153,10 +160,10 @@ describe('visualTest command', () => {
 
     visualTest('checkout')
 
-    expect(screenshot).toHaveBeenCalledWith('ve-checkout', { overwrite: true })
+    expect(screenshot).toHaveBeenCalledWith('ve-checkout', { overwrite: true, onAfterScreenshot: expect.any(Function) })
     expect(task).toHaveBeenCalledWith('visualEvalCompareScreenshots', {
       name: 'checkout',
-      spec: 'spec.cy.ts',
+      screenshotPath: '/screenshots/spec.cy.ts/shot.png',
       aiEnabled: true,
       options: {},
     })
@@ -173,13 +180,34 @@ describe('visualTest command', () => {
     expect(screenshot).toHaveBeenCalledWith('ve-checkout', {
       capture: 'viewport',
       overwrite: true,
+      onAfterScreenshot: expect.any(Function),
     })
     expect(task).toHaveBeenCalledWith('visualEvalCompareScreenshots', {
       name: 'checkout',
-      spec: 'spec.cy.ts',
+      screenshotPath: '/screenshots/spec.cy.ts/shot.png',
       aiEnabled: true,
       options: {},
     })
+  })
+
+  it('still calls an onAfterScreenshot passed to the command', async () => {
+    const globalOnAfterScreenshot = vi.fn()
+    const onAfterScreenshot = vi.fn()
+    const { visualTest } = await loadCommand({ globalOnAfterScreenshot })
+
+    visualTest('checkout', { onAfterScreenshot })
+
+    expect(onAfterScreenshot).toHaveBeenCalledWith('element', { path: '/screenshots/spec.cy.ts/shot.png' })
+    expect(globalOnAfterScreenshot).not.toHaveBeenCalled()
+  })
+
+  it('still calls an onAfterScreenshot set through Cypress.Screenshot.defaults', async () => {
+    const globalOnAfterScreenshot = vi.fn()
+    const { visualTest } = await loadCommand({ globalOnAfterScreenshot })
+
+    visualTest('checkout')
+
+    expect(globalOnAfterScreenshot).toHaveBeenCalledWith('element', { path: '/screenshots/spec.cy.ts/shot.png' })
   })
 
   it('surfaces the compare failure reason through the command assertion', async () => {

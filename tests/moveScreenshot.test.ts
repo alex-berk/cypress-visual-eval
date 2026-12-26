@@ -24,8 +24,8 @@ describe('moveScreenshot', () => {
   }
 
   it('moves file from source to destination', () => {
-    createSource('spec.cy.ts', 'button')
-    const dest = moveScreenshot('button', 'spec.cy.ts', path.join(tmpDir, 'from'), path.join(tmpDir, 'to'))
+    const src = createSource('spec.cy.ts', 'button')
+    const dest = moveScreenshot(src, 'button', path.join(tmpDir, 'to'))
 
     expect(dest).toBe(path.join(tmpDir, 'to', 'button.png'))
     expect(fs.existsSync(dest)).toBe(true)
@@ -33,36 +33,31 @@ describe('moveScreenshot', () => {
   })
 
   it('creates destination directory if it does not exist', () => {
-    createSource('spec.cy.ts', 'hero')
+    const src = createSource('spec.cy.ts', 'hero')
     const destDir = path.join(tmpDir, 'deep', 'nested', 'dir')
-    const dest = moveScreenshot('hero', 'spec.cy.ts', path.join(tmpDir, 'from'), destDir)
+    const dest = moveScreenshot(src, 'hero', destDir)
 
     expect(fs.existsSync(dest)).toBe(true)
   })
 
   it('removes file from source after move', () => {
     const src = createSource('spec.cy.ts', 'card')
-    moveScreenshot('card', 'spec.cy.ts', path.join(tmpDir, 'from'), path.join(tmpDir, 'to'))
+    moveScreenshot(src, 'card', path.join(tmpDir, 'to'))
 
     expect(fs.existsSync(src)).toBe(false)
   })
 
-  it('handles namePrefix for source lookup', () => {
-    const specDir = path.join(tmpDir, 'from', 'spec.cy.ts')
-    fs.mkdirSync(specDir, { recursive: true })
-    fs.writeFileSync(path.join(specDir, 've-login.png'), 'prefixed')
+  it('names the destination after the screenshot name, not the source file', () => {
+    const src = createSource('auth/spec.cy.ts', 've-login')
+    const dest = moveScreenshot(src, 'auth/login', path.join(tmpDir, 'to'))
 
-    const dest = moveScreenshot('login', 'spec.cy.ts', path.join(tmpDir, 'from'), path.join(tmpDir, 'to'), 've-')
-
+    expect(dest).toBe(path.join(tmpDir, 'to', 'auth', 'login.png'))
     expect(fs.existsSync(dest)).toBe(true)
-    expect(fs.readFileSync(dest, 'utf-8')).toBe('prefixed')
-    // destination name should NOT have the prefix
-    expect(path.basename(dest)).toBe('login.png')
   })
 
   it('throws when source file does not exist', () => {
     expect(() =>
-      moveScreenshot('missing', 'spec.cy.ts', path.join(tmpDir, 'from'), path.join(tmpDir, 'to'))
+      moveScreenshot(path.join(tmpDir, 'from', 'missing.png'), 'missing', path.join(tmpDir, 'to'))
     ).toThrow()
   })
 })
