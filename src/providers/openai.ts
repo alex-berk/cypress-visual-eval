@@ -6,10 +6,10 @@ export class OpenAIProvider implements VisualEvalProvider {
   private model: string
   private systemPrompt: string
 
-  constructor(apiKey: string, systemPrompt?: string, model?: string) {
+  constructor(apiKey: string, systemPrompt: string | undefined, model: string) {
     this.apiKey = apiKey
     this.systemPrompt = systemPrompt ?? SYSTEM_PROMPT
-    this.model = model ?? 'gpt-4o'
+    this.model = model
   }
 
   async compare(
@@ -42,7 +42,7 @@ export class OpenAIProvider implements VisualEvalProvider {
 
     const response = await client.chat.completions.create({
       model: this.model,
-      max_tokens: 256,
+      max_completion_tokens: 16000, // covers reasoning as well as the answer
       messages: [
         { role: 'system', content: this.systemPrompt },
         { role: 'user', content: images },
