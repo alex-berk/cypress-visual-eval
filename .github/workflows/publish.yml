@@ -1,18 +1,20 @@
 name: Publish to npm
 
 on:
-  pull_request_target:
+  # npm rejects trusted publishing from pull_request_target
+  pull_request:
     types: [closed]
   workflow_dispatch:
     inputs:
       bump_type:
-        description: Version bump to apply for the release PR
+        description: Version bump for the release PR, or none to publish the version already on main
         required: true
         type: choice
         options:
           - patch
           - minor
           - major
+          - none
       target_ref:
         description: Branch to release from
         required: false
@@ -59,6 +61,14 @@ jobs:
 
             if (context.eventName === 'workflow_dispatch') {
               const bumpType = process.env.INPUT_BUMP_TYPE;
+              if (bumpType === 'none') {
+                core.notice('Manual publish of the version on main requested.');
+                core.setOutput('mode', 'publish');
+                core.setOutput('should-release', 'true');
+                core.setOutput('bump-type', '');
+                return;
+              }
+
               core.notice(`Manual release PR requested with bump type: ${bumpType}`);
               core.setOutput('mode', 'prepare');
               core.setOutput('should-release', 'true');
@@ -270,22 +280,16 @@ jobs:
           fi
           echo "Publishing version $VERSION"
 
-      - name: Create release tag
-        run: |
-          VERSION=$(node -p "require('./package.json').version")
-          git tag "v$VERSION"
-          git push origin "v$VERSION"
-
       - name: Publish
         run: npm publish --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
       - name: Create GitHub release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           VERSION=$(node -p "require('./package.json').version")
+          # Creates the tag too, unless it already exists
           gh release create "v$VERSION" \
+            --target "$(git rev-parse HEAD)" \
             --title "v$VERSION" \
             --notes "npm release v$VERSION"
