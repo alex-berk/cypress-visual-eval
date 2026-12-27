@@ -18,7 +18,7 @@ export interface VisualEvalTaskOptions {
 
 export type VisualDiffOptions = VisualEvalTaskOptions & PixelmatchOptions
 
-export type VisualScreenshotOptions = Omit<Cypress.ScreenshotOptions, 'overwrite'>
+export type VisualScreenshotOptions = Partial<Omit<Cypress.ScreenshotOptions, 'overwrite'>>
 
 export type VisualTestOptions = VisualScreenshotOptions & VisualDiffOptions
 
