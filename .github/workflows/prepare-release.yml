@@ -1,0 +1,111 @@
+name: Prepare release PR
+
+# Bumps the version in a release/v* PR that merges itself once CI passes.
+# Merging that PR triggers publish.yml.
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+    # Keep in sync with releaseRelevant in version-bump.yml
+    paths:
+      - 'src/**'
+      - package.json
+      - package-lock.json
+      - 'tsconfig*'
+      - 'tsup.config.*'
+  workflow_dispatch:
+    inputs:
+      bump_type:
+        description: Version bump for the release PR
+        required: true
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+
+jobs:
+  prepare-release-pr:
+    # A merged PR needs a release label. Release PRs themselves are handled by publish.yml.
+    if: |
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.merged == true &&
+        !startsWith(github.event.pull_request.head.ref, 'release/') &&
+        (contains(github.event.pull_request.labels.*.name, 'v-patch') ||
+          contains(github.event.pull_request.labels.*.name, 'v-minor') ||
+          contains(github.event.pull_request.labels.*.name, 'v-major')))
+    runs-on: ubuntu-latest
+    concurrency:
+      group: prepare-release
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Determine version bump
+        id: bump
+        env:
+          INPUT_BUMP_TYPE: ${{ inputs.bump_type }}
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: |
+          BUMP_TYPE="$INPUT_BUMP_TYPE"
+          if [ -z "$BUMP_TYPE" ]; then
+            BUMP_TYPE=$(jq -r '.[] | select(. == "v-patch" or . == "v-minor" or . == "v-major") | ltrimstr("v-")' <<< "$LABELS")
+          fi
+
+          case "$BUMP_TYPE" in
+            patch|minor|major) echo "type=$BUMP_TYPE" >> "$GITHUB_OUTPUT" ;;
+            *)
+              echo "::error::Expected exactly one release label, got: $(echo $BUMP_TYPE). Run this workflow manually with the right bump."
+              exit 1
+              ;;
+          esac
+
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Push release branch
+        id: release
+        env:
+          BUMP_TYPE: ${{ steps.bump.outputs.type }}
+        run: |
+          npm version "$BUMP_TYPE" --no-git-tag-version
+          VERSION=$(node -p "require('./package.json').version")
+          BRANCH="release/v$VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          git commit -m "chore: release $VERSION" package.json package-lock.json
+          git push origin "$BRANCH" --force-with-lease
+
+      - name: Open release PR and enable auto-merge
+        env:
+          # PRs opened with GITHUB_TOKEN would not trigger CI
+          GH_TOKEN: ${{ secrets.RELEASE_PR_TOKEN }}
+          VERSION: ${{ steps.release.outputs.version }}
+          BRANCH: ${{ steps.release.outputs.branch }}
+        run: |
+          find_pr() {
+            gh pr list --base main --head "$BRANCH" --state open --json number --jq '.[0].number'
+          }
+
+          PR_NUMBER=$(find_pr)
+          if [ -z "$PR_NUMBER" ]; then
+            gh pr create \
+              --base main \
+              --head "$BRANCH" \
+              --title "chore: release v$VERSION" \
+              --body "Automated release PR for v$VERSION."
+            PR_NUMBER=$(find_pr)
+          fi
+
+          gh pr merge "$PR_NUMBER" --auto --squash
