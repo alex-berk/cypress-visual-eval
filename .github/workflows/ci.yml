@@ -40,6 +40,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: alex-berk/testing-demo-vue-dashboard
+          ref: test/ai-rejects-obvious-bug
           path: vite-tests-demo
 
       - name: Install demo dependencies
@@ -69,7 +70,7 @@ jobs:
 
       - name: Run visual smoke suite
         working-directory: vite-tests-demo
-        run: npm run test:visual:smoke
+        run: npm run test:visual:smoke && npm run test:visual:smoke && npm run test:visual:smoke
 
       - name: Upload demo logs
         if: always()
