@@ -47,7 +47,7 @@ jobs:
 
       - run: npm run build
 
-      # The full Node matrix and demo-smoke already ran on the release PR.
+      # The full Node matrix and demo-smoke already ran on the PRs being released.
       # This is a last check of the exact commit being published.
       - run: npm test
 

@@ -8,12 +8,19 @@ env:
   OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
 
 jobs:
+  # Release PRs only bump the version on top of a main that CI already tested, because
+  # the main ruleset requires branches to be up to date. They skip the test jobs.
   build-and-test:
+    if: |
+      !startsWith(github.head_ref, 'release/') ||
+      github.event.pull_request.head.repo.full_name != github.repository
     uses: ./.github/workflows/build-and-test.yml
 
   demo-smoke:
     name: demo-smoke
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    if: |
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !startsWith(github.head_ref, 'release/')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -95,11 +102,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Verify required jobs
+        env:
+          IS_RELEASE_PR: ${{ startsWith(github.head_ref, 'release/') && github.event.pull_request.head.repo.full_name == github.repository }}
         run: |
           echo "build-and-test result: ${{ needs.build-and-test.result }}"
           echo "demo-smoke result: ${{ needs.demo-smoke.result }}"
 
-          if [ "${{ needs.build-and-test.result }}" != "success" ]; then
+          if [ "${{ needs.build-and-test.result }}" != "success" ] &&
+            ! { [ "$IS_RELEASE_PR" = "true" ] && [ "${{ needs.build-and-test.result }}" = "skipped" ]; }; then
             echo "build-and-test did not succeed"
             exit 1
           fi
