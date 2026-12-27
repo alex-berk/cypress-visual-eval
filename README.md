@@ -311,6 +311,12 @@ interface VisualEvalProvider {
 
 ---
 
+## Token usage
+
+In our tests with OpenAI `gpt-6-luna`, an AI review averaged about 4,000 input and 300 output tokens with 1280×738 screenshots. Screenshots that match, or differ by no more than `pixelDiffThreshold`, make no AI call.
+
+---
+
 ## Security
 
 - Never commit `cypress.env.json` — add it to `.gitignore`
