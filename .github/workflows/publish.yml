@@ -1,275 +1,38 @@
 name: Publish to npm
 
+# npm trusted publishing is tied to this file name, so don't rename it.
 on:
   # npm rejects trusted publishing from pull_request_target
   pull_request:
     types: [closed]
+    branches: [main]
+  # Publishes the version already on main, e.g. to retry a failed publish
   workflow_dispatch:
-    inputs:
-      bump_type:
-        description: Version bump for the release PR, or none to publish the version already on main
-        required: true
-        type: choice
-        options:
-          - patch
-          - minor
-          - major
-          - none
-      target_ref:
-        description: Branch to release from
-        required: false
-        default: main
-        type: string
-
-concurrency:
-  group: release-main
-  cancel-in-progress: false
 
 jobs:
-  release-metadata:
+  publish:
     if: |
       github.event_name == 'workflow_dispatch' ||
-      (github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main')
+      (github.event.pull_request.merged == true &&
+        startsWith(github.event.pull_request.head.ref, 'release/'))
     runs-on: ubuntu-latest
-    permissions:
-      pull-requests: read
-    outputs:
-      mode: ${{ steps.release-metadata.outputs.mode }}
-      should-release: ${{ steps.release-metadata.outputs.should-release }}
-      bump-type: ${{ steps.release-metadata.outputs.bump-type }}
-    steps:
-      - name: Determine release mode
-        id: release-metadata
-        uses: actions/github-script@v7
-        env:
-          INPUT_BUMP_TYPE: ${{ inputs.bump_type }}
-        with:
-          script: |
-            const releaseLabels = ['v-patch', 'v-minor', 'v-major'];
-            const labelToBump = {
-              'v-patch': 'patch',
-              'v-minor': 'minor',
-              'v-major': 'major',
-            };
-            const releaseRelevant = [
-              'src/',
-              'package.json',
-              'package-lock.json',
-              'tsconfig',
-              'tsup.config.',
-            ];
-
-            if (context.eventName === 'workflow_dispatch') {
-              const bumpType = process.env.INPUT_BUMP_TYPE;
-              if (bumpType === 'none') {
-                core.notice('Manual publish of the version on main requested.');
-                core.setOutput('mode', 'publish');
-                core.setOutput('should-release', 'true');
-                core.setOutput('bump-type', '');
-                return;
-              }
-
-              core.notice(`Manual release PR requested with bump type: ${bumpType}`);
-              core.setOutput('mode', 'prepare');
-              core.setOutput('should-release', 'true');
-              core.setOutput('bump-type', bumpType);
-              return;
-            }
-
-            const pr = context.payload.pull_request;
-            const owner = context.repo.owner;
-            const repo = context.repo.repo;
-
-            if ((pr.head.ref || '').startsWith('release/')) {
-              core.notice(`Release PR merged from ${pr.head.ref}; publishing release.`);
-              core.setOutput('mode', 'publish');
-              core.setOutput('should-release', 'true');
-              core.setOutput('bump-type', '');
-              return;
-            }
-
-            const files = await github.paginate(github.rest.pulls.listFiles, {
-              owner,
-              repo,
-              pull_number: pr.number,
-              per_page: 100,
-            });
-
-            const changedFiles = files.map((file) => file.filename);
-            const hasReleaseRelevantChanges = changedFiles.some((file) =>
-              releaseRelevant.some((pattern) => file.startsWith(pattern))
-            );
-
-            if (!hasReleaseRelevantChanges) {
-              core.notice('Skipping release because this PR does not touch release-relevant files.');
-              core.setOutput('mode', 'skip');
-              core.setOutput('should-release', 'false');
-              core.setOutput('bump-type', '');
-              return;
-            }
-
-            const labels = (pr.labels || []).map((label) => label.name);
-            const matchingLabels = labels.filter((label) => releaseLabels.includes(label));
-
-            if (matchingLabels.length !== 1) {
-              core.notice('Skipping release because this PR does not have exactly one release label.');
-              core.setOutput('mode', 'skip');
-              core.setOutput('should-release', 'false');
-              core.setOutput('bump-type', '');
-              return;
-            }
-
-            const bumpType = labelToBump[matchingLabels[0]];
-            core.notice(`Release enabled with bump type: ${bumpType}`);
-            core.setOutput('mode', 'prepare');
-            core.setOutput('should-release', 'true');
-            core.setOutput('bump-type', bumpType);
-
-  prepare-release-pr:
-    needs: release-metadata
-    if: |
-      needs.release-metadata.outputs.should-release == 'true' &&
-      needs.release-metadata.outputs.mode == 'prepare'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      pull-requests: write
-    env:
-      BASE_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.target_ref || 'main' }}
-      BUMP_TYPE: ${{ needs.release-metadata.outputs.bump-type }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ env.BASE_REF }}
-          fetch-depth: 0
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-
-      - name: Bump version on release branch
-        id: versioning
-        run: |
-          npm version "$BUMP_TYPE" --no-git-tag-version
-          VERSION=$(node -p "require('./package.json').version")
-          BRANCH="release/v$VERSION"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
-
-      - name: Check for existing release PR
-        id: existing-pr
-        uses: actions/github-script@v7
-        env:
-          RELEASE_BRANCH: ${{ steps.versioning.outputs.branch }}
-          BASE_REF: ${{ env.BASE_REF }}
-        with:
-          script: |
-            const owner = context.repo.owner;
-            const repo = context.repo.repo;
-            const head = `${owner}:${process.env.RELEASE_BRANCH}`;
-            const base = process.env.BASE_REF;
-
-            const { data: pulls } = await github.rest.pulls.list({
-              owner,
-              repo,
-              state: 'open',
-              head,
-              base,
-            });
-
-            if (pulls.length > 0) {
-              core.notice(`Release PR already exists: ${pulls[0].html_url}`);
-              core.setOutput('exists', 'true');
-              core.setOutput('url', pulls[0].html_url);
-              return;
-            }
-
-            core.setOutput('exists', 'false');
-
-      - name: Commit and push release branch
-        run: |
-          VERSION="${{ steps.versioning.outputs.version }}"
-          BRANCH="${{ steps.versioning.outputs.branch }}"
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git checkout -B "$BRANCH"
-          git add package.json package-lock.json
-          if git diff --cached --quiet; then
-            echo "No release changes to commit."
-          else
-            git commit -m "chore: release $VERSION"
-          fi
-          git push origin "$BRANCH" --force-with-lease
-
-      - name: Open release PR
-        if: steps.existing-pr.outputs.exists != 'true'
-        env:
-          GH_TOKEN: ${{ secrets.RELEASE_PR_TOKEN }}
-          BASE_REF: ${{ env.BASE_REF }}
-        run: |
-          VERSION="${{ steps.versioning.outputs.version }}"
-          BRANCH="${{ steps.versioning.outputs.branch }}"
-          gh pr create \
-            --base "$BASE_REF" \
-            --head "$BRANCH" \
-            --title "chore: release v$VERSION" \
-            --body "Automated release PR for v$VERSION."
-
-      - name: Enable auto-merge for release PR
-        env:
-          GH_TOKEN: ${{ secrets.RELEASE_PR_TOKEN }}
-          BASE_REF: ${{ env.BASE_REF }}
-          RELEASE_BRANCH: ${{ steps.versioning.outputs.branch }}
-        run: |
-          PR_NUMBER=$(gh pr list \
-            --base "$BASE_REF" \
-            --head "$RELEASE_BRANCH" \
-            --state open \
-            --json number \
-            --jq '.[0].number')
-
-          if [ -z "$PR_NUMBER" ]; then
-            echo "::error::Could not find an open release PR for $RELEASE_BRANCH."
-            exit 1
-          fi
-
-          gh pr merge "$PR_NUMBER" --auto --squash
-
-  build-and-test:
-    needs: release-metadata
-    if: |
-      needs.release-metadata.outputs.should-release == 'true' &&
-      needs.release-metadata.outputs.mode == 'publish'
-    uses: ./.github/workflows/build-and-test.yml
-
-  publish:
-    needs: [release-metadata, build-and-test]
-    if: |
-      needs.release-metadata.outputs.should-release == 'true' &&
-      needs.release-metadata.outputs.mode == 'publish'
-    runs-on: ubuntu-latest
+    concurrency:
+      group: publish
+      cancel-in-progress: false
     permissions:
       contents: write
       id-token: write
     steps:
+      # The release PR's own merge commit, so later merges to main don't slip in
       - uses: actions/checkout@v4
         with:
-          ref: main
-          fetch-depth: 0
-
-      - name: Sync latest main
-        run: git pull --ff-only origin main
+          ref: ${{ github.event.pull_request.merge_commit_sha || 'main' }}
 
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
           cache: npm
-
-      - run: npm ci
-
-      - run: npm run build
 
       - name: Check version is not already published
         run: |
@@ -279,6 +42,14 @@ jobs:
             exit 1
           fi
           echo "Publishing version $VERSION"
+
+      - run: npm ci
+
+      - run: npm run build
+
+      # The full Node matrix and demo-smoke already ran on the PRs being released.
+      # This is a last check of the exact commit being published.
+      - run: npm test
 
       - name: Publish
         run: npm publish --provenance --access public
