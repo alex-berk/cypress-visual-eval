@@ -1,6 +1,6 @@
 {
   "name": "cypress-visual-eval",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "AI-powered visual regression evaluation for Cypress",
   "main": "dist/index.js",
   "module": "dist/index.js",
