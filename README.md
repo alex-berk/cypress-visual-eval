@@ -206,8 +206,6 @@ Plugin setup can also define global defaults for `pixelDiffThreshold` and any su
 | `openai` | [OpenAI models](https://developers.openai.com/api/docs/models) | `AI_VISUAL_API_KEY` or `OPENAI_API_KEY` |
 | `gemini` | [Gemini models](https://ai.google.dev/gemini-api/docs/models) | `AI_VISUAL_API_KEY` or `GEMINI_API_KEY` |
 
-**Token usage:** in our tests with OpenAI `gpt-6-luna` and 1280×738 screenshots, an AI review averaged about 4,000 input and 300 output tokens (34 requests, December 2026). Each review sends three images: baseline, current and diff. Your numbers will vary with screenshot size, model and prompt. Multiply by your provider's token prices to estimate cost. Screenshots that match, or differ by no more than `pixelDiffThreshold`, make no AI call.
-
 Each provider SDK is an optional peer dependency — install only what you need:
 
 ```bash
@@ -310,6 +308,12 @@ interface VisualEvalProvider {
   ): Promise<{ pass: boolean; reason: string }>
 }
 ```
+
+---
+
+## Token usage
+
+In our tests with OpenAI `gpt-6-luna`, an AI review averaged about 4,000 input and 300 output tokens with 1280×738 screenshots. Screenshots that match, or differ by no more than `pixelDiffThreshold`, make no AI call.
 
 ---
 
