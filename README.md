@@ -306,5 +306,3 @@ Stryker mutation reports are written to `reports/mutation/`.
 ## Credits
 
 Pixel comparison is powered by [pixelmatch](https://github.com/mapbox/pixelmatch) by Mapbox. PNG image loading and writing is handled by [pngjs](https://github.com/pngjs/pngjs).
-
-Built by [Alex Berkovich](https://www.linkedin.com/in/alex-berkovich), QA automation engineer.
